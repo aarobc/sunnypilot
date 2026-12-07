@@ -39,7 +39,8 @@ SUNNYLINK_ATHENA_HOST = os.getenv('SUNNYLINK_ATHENA_HOST', 'wss://athena.sunnyli
 
 # upstream's rpc dispatcher rejects any param without a validator (#39190)
 PARAM_KEY = regex(r'[A-Za-z0-9_]+')
-BASE64 = regex(r'[A-Za-z0-9+/]*={0,2}')
+# sunnylink sends some string params (e.g. OsmLocationTitle, OsmStateTitle) as plain text rather than base64
+PARAM_VALUE = regex(r'[\x20-\x7e]*')
 # startLocalProxy sends the sunnylink token to this uri: only sunnypilot/sunnylink hosts (ssh.sunnypilot.ai)
 SUNNYLINK_PROXY_URI = regex(r'wss://([a-z0-9-]+\.)*(sunnypilot|sunnylink)\.ai(:[0-9]{1,5})?(/[A-Za-z0-9._~/-]*)?')
 HANDLER_THREADS = int(os.getenv('HANDLER_THREADS', "4"))
@@ -240,7 +241,7 @@ def getParams(params_keys: list[str], compression: bool = False) -> str | dict[s
     raise
 
 
-@dispatcher.add_method(params_to_update=dict_of(PARAM_KEY, BASE64), compression=boolean)
+@dispatcher.add_method(params_to_update=dict_of(PARAM_KEY, PARAM_VALUE), compression=boolean)
 def saveParams(params_to_update: dict[str, str], compression: bool = False) -> None:
   for key, value in params_to_update.items():
     # disallow modifications to blocked parameters

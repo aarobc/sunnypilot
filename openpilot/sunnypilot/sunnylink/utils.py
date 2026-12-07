@@ -1,4 +1,5 @@
 import base64
+import binascii
 import gzip
 import json
 from openpilot.sunnypilot.sunnylink.api import SunnylinkApi, UNREGISTERED_SUNNYLINK_DONGLE_ID
@@ -86,15 +87,29 @@ def _to_bytes(param: bytes, param_type: ParamKeyType) -> bytes | None:
   return str(param).encode('utf-8')
 
 
+def _decode_param_bytes(data: str, param_type: ParamKeyType, is_compressed: bool) -> bytes:
+  try:
+    raw = base64.b64decode(data, validate=True)
+    if is_compressed:
+      return gzip.decompress(raw)
+    if param_type == ParamKeyType.STRING:
+      decoded = raw.decode('utf-8')
+      # 4-letter plain-text ASCII words like "Utah" are valid base64 that decode to non-ASCII bytes (b"R\xd6\xa1")
+      if not decoded.isascii() and data.isalpha():
+        return data.encode('utf-8')
+    return raw
+  except (binascii.Error, UnicodeDecodeError):
+    if not is_compressed and param_type == ParamKeyType.STRING:
+      return data.encode('utf-8')
+    raise
+
+
 def save_param_from_base64_encoded_string(param_name: str, base64_encoded_data: str, is_compressed=False) -> None:
   """Save a parameter from bytes. Overwrites the parameter if it already exists."""
   params = Params()
   # Find real param name (with correct casing)
   param_type = params.get_type(param_name)
-  value = base64.b64decode(base64_encoded_data)
-
-  if is_compressed:
-    value = gzip.decompress(value)
+  value = _decode_param_bytes(base64_encoded_data, param_type, is_compressed)
 
   # We convert to string anything that isn't bytes first. We later transform further.
   param_value = _convert_param_to_type(value, param_type)
